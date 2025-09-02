@@ -1,0 +1,55 @@
+import os
+import fitz  # PyMuPDF
+from langchain.embeddings import OpenAIEmbeddings
+from langchain.vectorstores import FAISS
+from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain.llms import OpenAI
+from langchain.chains import RetrievalQA
+from langchain.docstore.document import Document
+from dotenv import load_dotenv
+
+load_dotenv()  # load your OpenAI API key from .env file
+
+# Step 1: Extract text from PDF
+def extract_text_from_pdf(pdf_path):
+    text = ""
+    doc = fitz.open(pdf_path)
+    for page in doc:
+        text += page.get_text()
+    return text
+
+# Step 2: Split the text into manageable chunks
+def chunk_text(text, chunk_size=1000, overlap=200):
+    splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=overlap)
+    return splitter.create_documents([text])
+
+# Step 3: Create vector store from chunks
+def create_vector_store(documents):
+    embeddings = OpenAIEmbeddings()
+    vector_store = FAISS.from_documents(documents, embeddings)
+    return vector_store
+
+# Step 4: Create Q&A chain
+def create_qa_chain(vector_store):
+    llm = OpenAI(temperature=0)
+    qa = RetrievalQA.from_chain_type(llm=llm, chain_type="stuff", retriever=vector_store.as_retriever())
+    return qa
+
+# Step 5: Ask a question
+def ask_question(qa_chain, question):
+    return qa_chain.run(question)
+
+# Example usage
+if __name__ == "__main__":
+    pdf_path = "sample_textbook.pdf"  # Replace with your PDF
+    raw_text = extract_text_from_pdf(pdf_path)
+    documents = chunk_text(raw_text)
+    vector_store = create_vector_store(documents)
+    qa_chain = create_qa_chain(vector_store)
+
+    while True:
+        question = input("Ask a question (or 'exit' to quit): ")
+        if question.lower() == 'exit':
+            break
+        answer = ask_question(qa_chain, question)
+        print("\nAnswer:\n", answer)
